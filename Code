@@ -1,0 +1,89 @@
+import argparse
+import logging
+import sys
+from binance.client import Client
+from binance.enums import *
+
+# ------------------ Logging Setup ------------------
+logging.basicConfig(
+    filename="trading_bot.log",
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
+# ------------------ Trading Bot Class ------------------
+class BasicBot:
+    def __init__(self, api_key, api_secret, testnet=True):
+        self.client = Client(api_key, api_secret, testnet=testnet)
+        self.client.FUTURES_URL = "https://testnet.binancefuture.com/fapi"
+        logging.info("Initialized Binance Futures Testnet client")
+
+    def place_order(self, symbol, side, order_type, quantity, price=None):
+        try:
+            if order_type == ORDER_TYPE_MARKET:
+                order = self.client.futures_create_order(
+                    symbol=symbol,
+                    side=side,
+                    type=ORDER_TYPE_MARKET,
+                    quantity=quantity
+                )
+            elif order_type == ORDER_TYPE_LIMIT:
+                if price is None:
+                    raise ValueError("Price required for limit orders")
+                order = self.client.futures_create_order(
+                    symbol=symbol,
+                    side=side,
+                    type=ORDER_TYPE_LIMIT,
+                    quantity=quantity,
+                    price=price,
+                    timeInForce=TIME_IN_FORCE_GTC
+                )
+            else:
+                raise ValueError("Unsupported order type")
+
+            logging.info(f"Order placed successfully: {order}")
+            return order
+
+        except Exception as e:
+            logging.error(f"Error placing order: {str(e)}")
+            return {"error": str(e)}
+
+# ------------------ CLI Parser ------------------
+def parse_arguments():
+    parser = argparse.ArgumentParser(description="Simplified Binance Futures Trading Bot")
+    parser.add_argument("--api_key", required=True, help="Binance Testnet API Key")
+    parser.add_argument("--api_secret", required=True, help="Binance Testnet API Secret")
+    parser.add_argument("--symbol", required=True, help="Trading pair symbol (e.g., BTCUSDT)")
+    parser.add_argument("--side", required=True, choices=["BUY", "SELL"], help="Order side")
+    parser.add_argument("--type", required=True, choices=["MARKET", "LIMIT"], help="Order type")
+    parser.add_argument("--quantity", type=float, required=True, help="Order quantity")
+    parser.add_argument("--price", type=float, help="Price for LIMIT orders")
+    return parser.parse_args()
+
+# ------------------ Main Entry ------------------
+def main():
+    args = parse_arguments()
+    bot = BasicBot(args.api_key, args.api_secret, testnet=True)
+
+    order = bot.place_order(
+        symbol=args.symbol,
+        side=args.side,
+        order_type=args.type,
+        quantity=args.quantity,
+        price=args.price
+    )
+
+    if "error" in order:
+        print(f"Order failed: {order['error']}")
+    else:
+        print("Order placed successfully!")
+        print("Order Details:")
+        for key, value in order.items():
+            print(f"{key}: {value}")
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nBot stopped by user")
+        sys.exit(0)
